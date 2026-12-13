@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import CallSheetPreview from './components/CallSheetPreview'
 import CastSection from './components/CastSection'
-import SceneImporter from './components/SceneImporter'
 import ScenesSection from './components/ScenesSection'
 import ShootDetailsSection from './components/ShootDetailsSection'
 import type {
@@ -150,20 +149,6 @@ function App() {
       ...current,
       scenes: current.scenes.filter((scene) => scene.id !== id),
     }))
-  }
-
-  const importScenes = (scenes: Omit<Scene, 'id'>[]) => {
-    setShareMessage('')
-    const importedScenes = scenes.map((scene) => ({ ...scene, id: createId() }))
-    setDraft((current) => ({
-      ...current,
-      scenes: [...current.scenes, ...importedScenes],
-    }))
-    setErrors((current) => {
-      const next = { ...current }
-      delete next.scenes
-      return next
-    })
   }
 
   const addCastMember = () => {
@@ -373,7 +358,6 @@ function App() {
               errors={errors}
               onChange={updateShootDetails}
             />
-            <SceneImporter onImport={importScenes} />
             <ScenesSection
               scenes={draft.scenes}
               errors={errors}

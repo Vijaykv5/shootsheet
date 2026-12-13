@@ -6,7 +6,6 @@ A mobile-friendly call sheet builder for film shoots.
 
 - Shoot date, location, and general call time
 - Add and remove scenes and cast members
-- Paste a plain-text scene list to import scenes
 - Live preview sorted by time
 - Automatic browser saving
 - Copyable share link

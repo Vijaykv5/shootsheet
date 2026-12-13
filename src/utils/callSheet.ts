@@ -1,4 +1,4 @@
-import type { CallSheetDraft, Scene } from '../types/callSheet'
+import type { CallSheetDraft } from '../types/callSheet'
 
 export const STORAGE_KEY = 'shootsheet-draft'
 
@@ -67,54 +67,6 @@ export function formatShootDate(date: string) {
     month: 'long',
     year: 'numeric',
   }).format(new Date(`${date}T00:00:00`))
-}
-
-export type SceneImportResult = {
-  scenes: Omit<Scene, 'id'>[]
-  skipped: number
-}
-
-export function parseSceneList(text: string): SceneImportResult {
-  const scenes: Omit<Scene, 'id'>[] = []
-  let skipped = 0
-
-  text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .forEach((line) => {
-      const timeMatch = line.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/)
-      if (!timeMatch || timeMatch.index === undefined) {
-        skipped += 1
-        return
-      }
-
-      const withoutTime = `${line.slice(0, timeMatch.index)}${line.slice(
-        timeMatch.index + timeMatch[0].length,
-      )}`
-        .replace(/\s*(?:@|\||-|–|—)\s*$/, '')
-        .trim()
-      const sceneMatch = withoutTime.match(
-        /^\s*(?:scene\s*)?#?([a-z0-9]+(?:[.-][a-z0-9]+)?)\s*(?:[|:.)-]\s*|\s+)(.+)$/i,
-      )
-      const description = sceneMatch?.[2]
-        ?.replace(/^\s*(?:[|:.)-])+\s*/, '')
-        .replace(/\s*(?:@|\||-|–|—)\s*$/, '')
-        .trim()
-
-      if (!sceneMatch || !description) {
-        skipped += 1
-        return
-      }
-
-      scenes.push({
-        number: sceneMatch[1],
-        description,
-        time: `${timeMatch[1].padStart(2, '0')}:${timeMatch[2]}`,
-      })
-    })
-
-  return { scenes, skipped }
 }
 
 export function encodeCallSheet(draft: CallSheetDraft) {
