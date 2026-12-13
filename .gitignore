@@ -12,6 +12,10 @@ dist
 dist-ssr
 *.local
 
+# Generated brand-design artifacts
+.brand-preview/
+src/index.css.bak
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
