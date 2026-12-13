@@ -91,3 +91,36 @@
     font: inherit;
   }
 }
+
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  .app-header,
+  .page-intro,
+  .clear-confirm,
+  .editor-panel,
+  .preview-toolbar {
+    display: none !important;
+  }
+
+  .app-main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  .app-layout {
+    display: block !important;
+  }
+
+  #call-sheet-preview {
+    position: static !important;
+  }
+
+  .call-sheet {
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+  }
+}

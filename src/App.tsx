@@ -1,5 +1,5 @@
-
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import CallSheetPreview from './components/CallSheetPreview'
 import CastSection from './components/CastSection'
 import ScenesSection from './components/ScenesSection'
 import ShootDetailsSection from './components/ShootDetailsSection'
@@ -10,13 +10,10 @@ import type {
   Scene,
   ShootDetails,
 } from './types/callSheet'
+import { loadCallSheet, saveCallSheet } from './utils/callSheet'
 
 const emptyDraft: CallSheetDraft = {
-  shoot: {
-    date: '',
-    location: '',
-    generalCallTime: '',
-  },
+  shoot: { date: '', location: '', generalCallTime: '' },
   scenes: [],
   cast: [],
 }
@@ -24,16 +21,29 @@ const emptyDraft: CallSheetDraft = {
 const createId = () => crypto.randomUUID()
 
 function App() {
-  const [draft, setDraft] = useState<CallSheetDraft>(emptyDraft)
+  const [draft, setDraft] = useState<CallSheetDraft>(
+    () => loadCallSheet() ?? emptyDraft,
+  )
   const [errors, setErrors] = useState<FormErrors>({})
-  const [isReady, setIsReady] = useState(false)
+  const [showClearConfirm, setShowClearConfirm] = useState(false)
+  const clearConfirmRef = useRef<HTMLButtonElement>(null)
 
-  const markChanged = () => {
-    if (isReady) setIsReady(false)
-  }
+  useEffect(() => saveCallSheet(draft), [draft])
+
+  useEffect(() => {
+    if (showClearConfirm) clearConfirmRef.current?.focus()
+  }, [showClearConfirm])
+
+  const hasContent =
+    Boolean(
+      draft.shoot.date ||
+        draft.shoot.location ||
+        draft.shoot.generalCallTime,
+    ) ||
+    draft.scenes.length > 0 ||
+    draft.cast.length > 0
 
   const updateShootDetails = (field: keyof ShootDetails, value: string) => {
-    markChanged()
     setDraft((current) => ({
       ...current,
       shoot: { ...current.shoot, [field]: value },
@@ -41,21 +51,17 @@ function App() {
   }
 
   const addScene = () => {
-    markChanged()
     const scene: Scene = {
       id: createId(),
       number: '',
       description: '',
       time: '',
     }
-    setDraft((current) => ({
-      ...current,
-      scenes: [...current.scenes, scene],
-    }))
+    setDraft((current) => ({ ...current, scenes: [...current.scenes, scene] }))
     setErrors((current) => {
-      const nextErrors = { ...current }
-      delete nextErrors.scenes
-      return nextErrors
+      const next = { ...current }
+      delete next.scenes
+      return next
     })
   }
 
@@ -64,7 +70,6 @@ function App() {
     field: keyof Omit<Scene, 'id'>,
     value: string,
   ) => {
-    markChanged()
     setDraft((current) => ({
       ...current,
       scenes: current.scenes.map((scene) =>
@@ -74,7 +79,6 @@ function App() {
   }
 
   const removeScene = (id: string) => {
-    markChanged()
     setDraft((current) => ({
       ...current,
       scenes: current.scenes.filter((scene) => scene.id !== id),
@@ -82,21 +86,17 @@ function App() {
   }
 
   const addCastMember = () => {
-    markChanged()
     const member: CastMember = {
       id: createId(),
       name: '',
       character: '',
       callTime: '',
     }
-    setDraft((current) => ({
-      ...current,
-      cast: [...current.cast, member],
-    }))
+    setDraft((current) => ({ ...current, cast: [...current.cast, member] }))
     setErrors((current) => {
-      const nextErrors = { ...current }
-      delete nextErrors.cast
-      return nextErrors
+      const next = { ...current }
+      delete next.cast
+      return next
     })
   }
 
@@ -105,7 +105,6 @@ function App() {
     field: keyof Omit<CastMember, 'id'>,
     value: string,
   ) => {
-    markChanged()
     setDraft((current) => ({
       ...current,
       cast: current.cast.map((member) =>
@@ -115,7 +114,6 @@ function App() {
   }
 
   const removeCastMember = (id: string) => {
-    markChanged()
     setDraft((current) => ({
       ...current,
       cast: current.cast.filter((member) => member.id !== id),
@@ -133,9 +131,7 @@ function App() {
       nextErrors.location = 'Enter the shoot location.'
     }
 
-    if (draft.scenes.length === 0) {
-      nextErrors.scenes = 'Add at least one scene.'
-    }
+    if (draft.scenes.length === 0) nextErrors.scenes = 'Add at least one scene.'
     draft.scenes.forEach((scene) => {
       if (!scene.number.trim()) {
         nextErrors[`scene-${scene.id}-number`] = 'Enter a scene number.'
@@ -143,14 +139,10 @@ function App() {
       if (!scene.description.trim()) {
         nextErrors[`scene-${scene.id}-description`] = 'Add a short description.'
       }
-      if (!scene.time) {
-        nextErrors[`scene-${scene.id}-time`] = 'Choose a scene time.'
-      }
+      if (!scene.time) nextErrors[`scene-${scene.id}-time`] = 'Choose a scene time.'
     })
 
-    if (draft.cast.length === 0) {
-      nextErrors.cast = 'Add at least one cast member.'
-    }
+    if (draft.cast.length === 0) nextErrors.cast = 'Add at least one cast member.'
     draft.cast.forEach((member) => {
       if (!member.name.trim()) {
         nextErrors[`cast-${member.id}-name`] = 'Enter the cast member’s name.'
@@ -172,101 +164,153 @@ function App() {
     setErrors(nextErrors)
 
     if (Object.keys(nextErrors).length > 0) {
-      setIsReady(false)
       requestAnimationFrame(() => {
-        const firstInvalid = document.querySelector<HTMLElement>(
-          '[aria-invalid="true"], [data-invalid="true"]',
-        )
-        firstInvalid?.focus()
+        document
+          .querySelector<HTMLElement>(
+            '[aria-invalid="true"], [data-invalid="true"]',
+          )
+          ?.focus()
       })
       return
     }
 
-    setIsReady(true)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    document.getElementById('call-sheet-preview')?.scrollIntoView({
+      behavior: reduceMotion ? 'auto' : 'smooth',
+      block: 'start',
+    })
+  }
+
+  const clearDraft = () => {
+    setDraft(emptyDraft)
+    setErrors({})
+    setShowClearConfirm(false)
   }
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <header className="border-b border-border bg-card/80 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
+    <div className="app-shell min-h-screen bg-background text-foreground">
+      <header className="app-header border-b border-border bg-card/80 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
           <a
             href="#main-content"
             className="rounded-md text-base font-bold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             ShootSheet
           </a>
-          <p className="font-mono text-xs text-muted-foreground">
-            CALL SHEET BUILDER
-          </p>
+          <p className="font-mono text-xs text-muted-foreground">SAVED LOCALLY</p>
         </div>
       </header>
 
       <main
         id="main-content"
-        className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8"
+        className="app-main mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8"
       >
-        <div className="mb-8 max-w-2xl">
-          <p className="mb-3 font-mono text-xs font-semibold tracking-widest text-muted-foreground">
-            NEW CALL SHEET
-          </p>
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-            Plan the shoot day.
-          </h1>
-          <p className="mt-3 text-base leading-7 text-muted-foreground">
-            Add the day’s details, scenes, and cast calls. You can review the
-            finished sheet before sharing it.
-          </p>
+        <div className="page-intro mb-8 flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-end">
+          <div className="max-w-2xl">
+            <p className="mb-3 font-mono text-xs font-semibold tracking-widest text-muted-foreground">
+              NEW CALL SHEET
+            </p>
+            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+              Plan the shoot day.
+            </h1>
+            <p className="mt-3 text-base leading-7 text-muted-foreground">
+              Add shoot details, scenes, and cast calls. The preview updates as
+              you type.
+            </p>
+          </div>
+          <div className="flex w-full gap-2 sm:w-auto">
+            <a
+              href="#call-sheet-preview"
+              className="min-h-10 flex-1 rounded-lg border border-border bg-card px-3 py-2 text-center text-sm font-semibold lg:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              View preview
+            </a>
+            <button
+              type="button"
+              disabled={!hasContent}
+              onClick={() => setShowClearConfirm(true)}
+              className="min-h-10 flex-1 rounded-lg px-3 text-sm font-semibold text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none"
+            >
+              Clear sheet
+            </button>
+          </div>
         </div>
 
-        {isReady && (
+        {showClearConfirm && (
           <div
-            className="mb-6 rounded-lg border border-border bg-secondary px-4 py-3"
-            role="status"
+            className="clear-confirm mb-6 flex flex-col items-start justify-between gap-4 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-4 sm:flex-row sm:items-center"
+            role="alert"
           >
-            <p className="text-sm font-semibold">All required details are complete.</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Your shoot information is ready for review.
-            </p>
+            <div>
+              <p className="text-sm font-semibold">Clear this call sheet?</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                This removes all saved shoot information from this browser.
+              </p>
+            </div>
+            <div className="flex w-full gap-2 sm:w-auto">
+              <button
+                type="button"
+                onClick={() => setShowClearConfirm(false)}
+                className="min-h-10 flex-1 rounded-lg border border-border bg-card px-3 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:flex-none"
+              >
+                Cancel
+              </button>
+              <button
+                ref={clearConfirmRef}
+                type="button"
+                onClick={clearDraft}
+                className="min-h-10 flex-1 rounded-lg bg-destructive px-3 text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive focus-visible:ring-offset-2 sm:flex-none"
+              >
+                Yes, clear it
+              </button>
+            </div>
           </div>
         )}
 
-        <form className="space-y-6" onSubmit={handleSubmit} noValidate>
-          <ShootDetailsSection
-            details={draft.shoot}
-            errors={errors}
-            onChange={updateShootDetails}
-          />
-          <ScenesSection
-            scenes={draft.scenes}
-            errors={errors}
-            onAdd={addScene}
-            onChange={updateScene}
-            onRemove={removeScene}
-          />
-          <CastSection
-            cast={draft.cast}
-            errors={errors}
-            onAdd={addCastMember}
-            onChange={updateCastMember}
-            onRemove={removeCastMember}
-          />
-
-          <div className="flex flex-col items-start justify-between gap-4 rounded-xl border border-border bg-card p-5 sm:flex-row sm:items-center sm:p-6">
-            <div>
-              <p className="text-sm font-semibold">Ready to check your details?</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Required fields are marked with an asterisk.
-              </p>
+        <div className="app-layout grid items-start gap-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(22rem,0.65fr)]">
+          <form
+            id="editor"
+            className="editor-panel scroll-mt-6 space-y-6"
+            onSubmit={handleSubmit}
+            noValidate
+          >
+            <ShootDetailsSection
+              details={draft.shoot}
+              errors={errors}
+              onChange={updateShootDetails}
+            />
+            <ScenesSection
+              scenes={draft.scenes}
+              errors={errors}
+              onAdd={addScene}
+              onChange={updateScene}
+              onRemove={removeScene}
+            />
+            <CastSection
+              cast={draft.cast}
+              errors={errors}
+              onAdd={addCastMember}
+              onChange={updateCastMember}
+              onRemove={removeCastMember}
+            />
+            <div className="flex flex-col items-start justify-between gap-4 rounded-xl border border-border bg-card p-5 sm:flex-row sm:items-center sm:p-6">
+              <div>
+                <p className="text-sm font-semibold">Ready to review?</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Required fields are marked with an asterisk.
+                </p>
+              </div>
+              <button
+                type="submit"
+                className="min-h-11 w-full rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:w-auto"
+              >
+                Review call sheet
+              </button>
             </div>
-            <button
-              type="submit"
-              className="min-h-11 w-full rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:w-auto"
-            >
-              Check details
-            </button>
-          </div>
-        </form>
+          </form>
+
+          <CallSheetPreview draft={draft} />
+        </div>
       </main>
     </div>
   )
