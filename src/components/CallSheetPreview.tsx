@@ -3,9 +3,19 @@ import { formatShootDate, sortByTime } from '../utils/callSheet'
 
 type CallSheetPreviewProps = {
   draft: CallSheetDraft
+  canShare: boolean
+  shareMessage: string
+  onCopyLink: () => void
+  readOnly?: boolean
 }
 
-function CallSheetPreview({ draft }: CallSheetPreviewProps) {
+function CallSheetPreview({
+  draft,
+  canShare,
+  shareMessage,
+  onCopyLink,
+  readOnly = false,
+}: CallSheetPreviewProps) {
   const scenes = sortByTime(draft.scenes, (scene) => scene.time)
   const cast = sortByTime(draft.cast, (member) => member.callTime)
 
@@ -17,19 +27,38 @@ function CallSheetPreview({ draft }: CallSheetPreviewProps) {
     >
       <div className="preview-toolbar mb-3 flex items-center justify-between gap-3 px-1">
         <div>
-          <p className="font-mono text-xs font-semibold tracking-widest text-muted-foreground">
-            LIVE PREVIEW
-          </p>
-          <p className="mt-1 text-sm text-muted-foreground">Saved in this browser.</p>
+        
+         
         </div>
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="min-h-10 rounded-lg border border-border bg-card px-3 text-sm font-semibold transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-        >
-          Print / PDF
-        </button>
+        <div className="flex flex-wrap justify-end gap-2">
+          {!readOnly && (
+            <button
+              type="button"
+              disabled={!canShare}
+              onClick={onCopyLink}
+              className="min-h-10 rounded-lg border border-border bg-card px-3 text-sm font-semibold transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Copy link
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="min-h-10 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          >
+            Print / PDF
+          </button>
+        </div>
       </div>
+
+      {!readOnly && (
+        <p
+          className="preview-toolbar mb-2 min-h-5 px-1 text-right text-xs text-muted-foreground"
+          aria-live="polite"
+        >
+          {shareMessage}
+        </p>
+      )}
 
       <article className="call-sheet overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
         <header className="border-b border-border bg-primary px-5 py-6 text-primary-foreground sm:px-6">

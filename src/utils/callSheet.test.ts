@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CallSheetDraft } from '../types/callSheet'
 import {
+  decodeCallSheet,
+  encodeCallSheet,
   loadCallSheet,
+  parseSceneList,
   saveCallSheet,
   sortByTime,
   STORAGE_KEY,
@@ -65,5 +68,36 @@ describe('call sheet utilities', () => {
     storage.set(STORAGE_KEY, '{not-valid-json')
 
     expect(loadCallSheet()).toBeNull()
+  })
+
+  it('parses flexible scene-list lines', () => {
+    const result = parseSceneList(
+      '12 | Arrival at the station | 07:30\nScene 14 - Platform conversation - 9:00',
+    )
+
+    expect(result.scenes).toEqual([
+      {
+        number: '12',
+        description: 'Arrival at the station',
+        time: '07:30',
+      },
+      {
+        number: '14',
+        description: 'Platform conversation',
+        time: '09:00',
+      },
+    ])
+    expect(result.skipped).toBe(0)
+  })
+
+  it('encodes and decodes a shareable sheet', () => {
+    const sheetWithUnicode = {
+      ...draft,
+      shoot: { ...draft.shoot, location: 'Café Studio' },
+    }
+
+    expect(decodeCallSheet(encodeCallSheet(sheetWithUnicode))).toEqual(
+      sheetWithUnicode,
+    )
   })
 })

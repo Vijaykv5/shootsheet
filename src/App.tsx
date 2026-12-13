@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import CallSheetPreview from './components/CallSheetPreview'
 import CastSection from './components/CastSection'
+import SceneImporter from './components/SceneImporter'
 import ScenesSection from './components/ScenesSection'
 import ShootDetailsSection from './components/ShootDetailsSection'
 import type {
@@ -10,7 +11,12 @@ import type {
   Scene,
   ShootDetails,
 } from './types/callSheet'
-import { loadCallSheet, saveCallSheet } from './utils/callSheet'
+import {
+  createShareUrl,
+  loadCallSheet,
+  loadSharedCallSheet,
+  saveCallSheet,
+} from './utils/callSheet'
 
 const emptyDraft: CallSheetDraft = {
   shoot: { date: '', location: '', generalCallTime: '' },
@@ -20,19 +26,76 @@ const emptyDraft: CallSheetDraft = {
 
 const createId = () => crypto.randomUUID()
 
+async function copyText(text: string) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text)
+    return
+  }
+
+  const textarea = document.createElement('textarea')
+  textarea.value = text
+  textarea.style.position = 'fixed'
+  textarea.style.opacity = '0'
+  document.body.appendChild(textarea)
+  textarea.select()
+  const copied = document.execCommand('copy')
+  textarea.remove()
+  if (!copied) throw new Error('Copy failed')
+}
+
 function App() {
-  const [draft, setDraft] = useState<CallSheetDraft>(
-    () => loadCallSheet() ?? emptyDraft,
-  )
+  const [initialState] = useState(() => {
+    const sharedDraft = loadSharedCallSheet()
+    return {
+      draft: sharedDraft ?? loadCallSheet() ?? emptyDraft,
+      isSharedView: Boolean(sharedDraft),
+    }
+  })
+  const [draft, setDraft] = useState<CallSheetDraft>(initialState.draft)
   const [errors, setErrors] = useState<FormErrors>({})
   const [showClearConfirm, setShowClearConfirm] = useState(false)
+  const [shareMessage, setShareMessage] = useState('')
   const clearConfirmRef = useRef<HTMLButtonElement>(null)
 
-  useEffect(() => saveCallSheet(draft), [draft])
+  useEffect(() => {
+    if (!initialState.isSharedView) saveCallSheet(draft)
+  }, [draft, initialState.isSharedView])
+
+  useEffect(() => {
+    if (!initialState.isSharedView && window.location.hash) {
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${window.location.search}`,
+      )
+    }
+  }, [initialState.isSharedView])
 
   useEffect(() => {
     if (showClearConfirm) clearConfirmRef.current?.focus()
   }, [showClearConfirm])
+
+  if (initialState.isSharedView) {
+    return (
+      <div className="app-shell min-h-screen bg-background text-foreground">
+        <header className="app-header border-b border-border bg-card/80">
+          <div className="mx-auto flex max-w-xl items-center justify-between px-4 py-4 sm:px-6">
+            <span className="text-base font-bold tracking-tight">ShootSheet</span>
+            <span className="font-mono text-xs text-muted-foreground">VIEW ONLY</span>
+          </div>
+        </header>
+        <main className="app-main mx-auto max-w-xl px-4 py-8 sm:px-6 sm:py-12">
+          <CallSheetPreview
+            draft={draft}
+            canShare={false}
+            shareMessage=""
+            onCopyLink={() => undefined}
+            readOnly
+          />
+        </main>
+      </div>
+    )
+  }
 
   const hasContent =
     Boolean(
@@ -44,6 +107,7 @@ function App() {
     draft.cast.length > 0
 
   const updateShootDetails = (field: keyof ShootDetails, value: string) => {
+    setShareMessage('')
     setDraft((current) => ({
       ...current,
       shoot: { ...current.shoot, [field]: value },
@@ -51,6 +115,7 @@ function App() {
   }
 
   const addScene = () => {
+    setShareMessage('')
     const scene: Scene = {
       id: createId(),
       number: '',
@@ -70,6 +135,7 @@ function App() {
     field: keyof Omit<Scene, 'id'>,
     value: string,
   ) => {
+    setShareMessage('')
     setDraft((current) => ({
       ...current,
       scenes: current.scenes.map((scene) =>
@@ -79,13 +145,29 @@ function App() {
   }
 
   const removeScene = (id: string) => {
+    setShareMessage('')
     setDraft((current) => ({
       ...current,
       scenes: current.scenes.filter((scene) => scene.id !== id),
     }))
   }
 
+  const importScenes = (scenes: Omit<Scene, 'id'>[]) => {
+    setShareMessage('')
+    const importedScenes = scenes.map((scene) => ({ ...scene, id: createId() }))
+    setDraft((current) => ({
+      ...current,
+      scenes: [...current.scenes, ...importedScenes],
+    }))
+    setErrors((current) => {
+      const next = { ...current }
+      delete next.scenes
+      return next
+    })
+  }
+
   const addCastMember = () => {
+    setShareMessage('')
     const member: CastMember = {
       id: createId(),
       name: '',
@@ -105,6 +187,7 @@ function App() {
     field: keyof Omit<CastMember, 'id'>,
     value: string,
   ) => {
+    setShareMessage('')
     setDraft((current) => ({
       ...current,
       cast: current.cast.map((member) =>
@@ -114,6 +197,7 @@ function App() {
   }
 
   const removeCastMember = (id: string) => {
+    setShareMessage('')
     setDraft((current) => ({
       ...current,
       cast: current.cast.filter((member) => member.id !== id),
@@ -182,9 +266,19 @@ function App() {
   }
 
   const clearDraft = () => {
+    setShareMessage('')
     setDraft(emptyDraft)
     setErrors({})
     setShowClearConfirm(false)
+  }
+
+  const copyShareLink = async () => {
+    try {
+      await copyText(createShareUrl(draft))
+      setShareMessage('Link copied')
+    } catch {
+      setShareMessage('Could not copy link')
+    }
   }
 
   return (
@@ -279,6 +373,7 @@ function App() {
               errors={errors}
               onChange={updateShootDetails}
             />
+            <SceneImporter onImport={importScenes} />
             <ScenesSection
               scenes={draft.scenes}
               errors={errors}
@@ -309,7 +404,12 @@ function App() {
             </div>
           </form>
 
-          <CallSheetPreview draft={draft} />
+          <CallSheetPreview
+            draft={draft}
+            canShare={hasContent}
+            shareMessage={shareMessage}
+            onCopyLink={copyShareLink}
+          />
         </div>
       </main>
     </div>
